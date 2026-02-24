@@ -1,0 +1,117 @@
+<!DOCTYPE html>
+<html lang="de">
+<head>
+  <meta charset="UTF-8">
+  <title>SPC Outlook Analyzer (Brandenburg)</title>
+  <style>
+    body {
+      font-family: sans-serif;
+      margin: 2rem;
+    }
+    canvas {
+      display: none;
+    }
+    #output {
+      margin-top: 2rem;
+    }
+    .zone {
+      margin-bottom: 1rem;
+    }
+  </style>
+</head>
+<body>
+  <h1>SPC Outlook Analyzer – Brandenburg</h1>
+  <p>Lade deine PNG- oder SVG-Datei hoch (mit den farbigen Risikozonen):</p>
+  <input type="file" id="upload" accept="image/png,image/svg+xml">
+  <canvas id="canvas"></canvas>
+  <div id="output"></div>
+
+  <script>
+    const colorMap = {
+      'ff80ff': 'HOCH',
+      'e68080': 'MODERAT',
+      'e6c280': 'ERHÖHT',
+      'f7f780': 'GERING',
+      '80c580': 'WINZIG',
+      'c1e9c1': 'ALLG. GEWITTER'
+    };
+
+    document.getElementById('upload').addEventListener('change', function(e) {
+      const file = e.target.files[0];
+      if (!file) return;
+
+      const fileType = file.type;
+      if (fileType === 'image/png') {
+        const img = new Image();
+        img.onload = function() {
+          const canvas = document.getElementById('canvas');
+          const ctx = canvas.getContext('2d');
+          canvas.width = img.width;
+          canvas.height = img.height;
+          ctx.drawImage(img, 0, 0);
+
+          const imgData = ctx.getImageData(0, 0, canvas.width, canvas.height);
+          const pixels = imgData.data;
+
+          const counts = {};
+          let total = 0;
+
+          for (let i = 0; i < pixels.length; i += 4) {
+            const r = pixels[i].toString(16).padStart(2, '0');
+            const g = pixels[i+1].toString(16).padStart(2, '0');
+            const b = pixels[i+2].toString(16).padStart(2, '0');
+            const hex = (r + g + b).toLowerCase();
+
+            if (colorMap[hex]) {
+              counts[hex] = (counts[hex] || 0) + 1;
+              total++;
+            }
+          }
+
+          let output = '<h2>Analyseergebnisse:</h2>';
+          Object.keys(counts).forEach(hex => {
+            const label = colorMap[hex];
+            const percent = ((counts[hex] / total) * 100).toFixed(2);
+            output += `<div class="zone"><strong>${label}</strong>: ${percent}% (${counts[hex]} Pixel)</div>`;
+          });
+
+          document.getElementById('output').innerHTML = output;
+        };
+        img.src = URL.createObjectURL(file);
+      } else if (fileType === 'image/svg+xml') {
+        const reader = new FileReader();
+        reader.onload = function(evt) {
+          const svgText = evt.target.result;
+          const parser = new DOMParser();
+          const svgDoc = parser.parseFromString(svgText, 'image/svg+xml');
+          const paths = svgDoc.querySelectorAll('*[fill]');
+
+          const counts = {};
+          let total = 0;
+
+          paths.forEach(path => {
+            const fill = path.getAttribute('fill') || '';
+            const hex = fill.replace('#', '').toLowerCase();
+            if (colorMap[hex]) {
+              counts[hex] = (counts[hex] || 0) + 1;
+              total++;
+            }
+          });
+
+          let output = '<h2>Analyseergebnisse (SVG):</h2>';
+          Object.keys(counts).forEach(hex => {
+            const label = colorMap[hex];
+            const percent = ((counts[hex] / total) * 100).toFixed(2);
+            output += `<div class="zone"><strong>${label}</strong>: ${percent}% (${counts[hex]} Flächen)</div>`;
+          });
+
+          document.getElementById('output').innerHTML = output;
+        };
+        reader.readAsText(file);
+      } else {
+        alert('Nur PNG oder SVG werden unterstützt.');
+      }
+    });
+  </script>
+</body>
+</html>
